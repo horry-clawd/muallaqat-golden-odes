@@ -1,0 +1,946 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Muʿallaqāt — The Seven Golden Odes</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Amiri:ital@0;1&family=Crimson+Pro:ital,wght@0,300;0,400;1,300;1,400&display=swap" rel="stylesheet">
+<style>
+:root {
+  --gold: #d4a853;
+  --gold-bright: #f0c060;
+  --gold-dim: #7a5f30;
+  --bg: #07050300;
+  --bg-solid: #07050300;
+  --surface: rgba(15,10,5,0.97);
+  --surface2: rgba(26,18,8,0.95);
+  --text: #e8d8b0;
+  --text-dim: #9a8a68;
+  --sand: #2a1f0e;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body {
+  height: 100%;
+  overflow: hidden;
+  background: #07050200;
+}
+body {
+  font-family: 'Crimson Pro', Georgia, serif;
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+  background: #090603;
+}
+.arabic {
+  font-family: 'Amiri', 'Scheherazade New', serif;
+  direction: rtl;
+  text-align: right;
+  line-height: 1.8;
+}
+/* Header */
+#header {
+  flex-shrink: 0;
+  padding: 10px 16px 8px;
+  background: linear-gradient(to bottom, rgba(9,6,3,1), rgba(9,6,3,0.85));
+  border-bottom: 1px solid rgba(212,168,83,0.2);
+  z-index: 100;
+  position: relative;
+}
+#timeline-strip {
+  display: flex;
+  overflow-x: auto;
+  gap: 0;
+  scrollbar-width: none;
+  padding: 4px 0 2px;
+}
+#timeline-strip::-webkit-scrollbar { display: none; }
+.t-event {
+  flex-shrink: 0;
+  font-size: 10px;
+  color: var(--text-dim);
+  cursor: pointer;
+  padding: 2px 8px;
+  border-left: 1px solid var(--gold-dim);
+  transition: color 0.2s;
+  white-space: nowrap;
+}
+.t-event:hover, .t-event.active { color: var(--gold); }
+.t-event .year { font-size: 9px; color: var(--gold-dim); display: block; }
+/* Map */
+#map {
+  flex: 1;
+  min-height: 0;
+  z-index: 1;
+}
+/* Custom Leaflet tile opacity */
+.leaflet-tile { filter: brightness(0.7) sepia(0.3); }
+/* Poet panel */
+#panel {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 200;
+  transform: translateY(100%);
+  transition: transform 0.45s cubic-bezier(0.25,0.46,0.45,0.94);
+  background: linear-gradient(to top, #090603 0%, rgba(15,10,5,0.99) 100%);
+  border-top: 1px solid rgba(212,168,83,0.35);
+  max-height: 60vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+#panel.open { transform: translateY(0); }
+#panel-inner {
+  overflow-y: auto;
+  flex: 1;
+  scrollbar-width: thin;
+  scrollbar-color: var(--gold-dim) transparent;
+  padding: 0 16px 20px;
+}
+/* Verse display */
+#verse-display {
+  min-height: 70px;
+  padding: 12px 0;
+  border-bottom: 1px solid rgba(212,168,83,0.15);
+  margin-bottom: 10px;
+}
+.verse-letter {
+  display: inline;
+  opacity: 0;
+  transition: opacity 0.08s;
+}
+/* Meter beats */
+.beats-container {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  align-items: center;
+}
+.beat {
+  display: inline-block;
+  height: 8px;
+  border-radius: 4px;
+  transition: background 0.1s, transform 0.1s;
+}
+.beat.long { width: 20px; background: var(--gold-dim); }
+.beat.short { width: 10px; background: #3a2a10; }
+.beat.active { background: var(--gold) !important; transform: scaleY(1.8); }
+/* Poet nav dots */
+#poet-dots {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  padding: 6px;
+}
+.poet-dot {
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  background: var(--gold-dim);
+  cursor: pointer;
+  transition: background 0.2s, transform 0.2s;
+  border: none;
+}
+.poet-dot.active { background: var(--gold); transform: scale(1.4); }
+/* Custom map marker */
+.poet-marker {
+  background: none !important;
+  border: none !important;
+}
+.marker-inner {
+  width: 36px; height: 36px;
+  border-radius: 50%;
+  border: 2px solid var(--gold);
+  background: rgba(9,6,3,0.85);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 16px;
+  cursor: pointer;
+  transition: transform 0.2s;
+  box-shadow: 0 0 12px rgba(212,168,83,0.4);
+}
+.marker-inner:hover, .marker-inner.active {
+  transform: scale(1.3);
+  box-shadow: 0 0 20px rgba(212,168,83,0.7);
+}
+/* Recite button */
+#recite-btn {
+  background: transparent;
+  border: 1px solid var(--gold-dim);
+  color: var(--gold);
+  font-family: 'Crimson Pro', serif;
+  font-size: 14px;
+  padding: 6px 16px;
+  border-radius: 20px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+#recite-btn:hover { background: rgba(212,168,83,0.1); border-color: var(--gold); }
+#recite-btn.playing { background: rgba(212,168,83,0.15); border-color: var(--gold-bright); color: var(--gold-bright); }
+/* Theme chips */
+.theme-chip {
+  display: inline-block;
+  background: rgba(212,168,83,0.1);
+  border: 1px solid rgba(212,168,83,0.25);
+  color: var(--text-dim);
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 12px;
+  margin: 2px;
+}
+/* Close btn */
+#close-panel {
+  background: none;
+  border: none;
+  color: var(--text-dim);
+  font-size: 20px;
+  cursor: pointer;
+  padding: 4px 8px;
+  line-height: 1;
+}
+#close-panel:hover { color: var(--gold); }
+/* Nav arrows */
+.nav-btn {
+  background: transparent;
+  border: 1px solid var(--gold-dim);
+  color: var(--gold-dim);
+  padding: 6px 14px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 16px;
+  transition: all 0.2s;
+}
+.nav-btn:hover { color: var(--gold); border-color: var(--gold); }
+/* Floating label */
+#floating-label {
+  position: fixed;
+  z-index: 150;
+  pointer-events: none;
+  transition: opacity 0.3s;
+  opacity: 0;
+}
+/* Sand particles canvas */
+#sandcanvas {
+  position: fixed;
+  top: 0; left: 0;
+  width: 100%; height: 100%;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.3;
+}
+/* Scrollbar */
+#panel-inner::-webkit-scrollbar { width: 4px; }
+#panel-inner::-webkit-scrollbar-thumb { background: var(--gold-dim); border-radius: 2px; }
+/* Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  #panel { transition: none; }
+  .beat { transition: none; }
+  .verse-letter { transition: none; }
+}
+/* Intro screen */
+#intro {
+  position: fixed;
+  inset: 0;
+  z-index: 500;
+  background: #090603;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 24px;
+  cursor: pointer;
+  transition: opacity 0.8s;
+}
+#intro.fade-out { opacity: 0; pointer-events: none; }
+</style>
+</head>
+<body>
+
+<canvas id="sandcanvas"></canvas>
+
+<!-- Intro -->
+<div id="intro" onclick="dismissIntro()" ontouchend="event.preventDefault(); dismissIntro();">
+  <div style="font-size:13px;color:var(--text-dim);letter-spacing:3px;text-transform:uppercase;margin-bottom:20px">PRE-ISLAMIC ARABIA · 500–650 CE</div>
+  <h1 class="arabic" style="font-size:clamp(32px,7vw,52px);color:var(--gold);line-height:1.3;margin-bottom:12px">المُعَلَّقَات</h1>
+  <h2 style="font-size:clamp(20px,4vw,28px);color:var(--text);font-weight:300;margin-bottom:16px">The Seven Golden Odes</h2>
+  <p style="color:var(--text-dim);max-width:360px;line-height:1.6;font-size:15px;margin-bottom:32px">Seven masterwork poems of the Jāhiliyya — the Age before Islam. Said to have been written in gold and hung on the Kaaba in Mecca. The finest Arabic poetry ever composed.</p>
+  <div style="color:var(--gold-dim);font-size:13px;letter-spacing:2px;animation: pulse 2s infinite">TAP TO ENTER</div>
+  <div style="margin-top:24px;font-size:12px;color:#3a2a10">7 poets · 7 oases · 1500 years of silence</div>
+</div>
+
+<!-- Header -->
+<div id="header">
+  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
+    <div>
+      <span class="arabic" style="font-size:20px;color:var(--gold)">المُعَلَّقَات</span>
+      <span style="color:var(--text-dim);font-size:12px;margin-left:8px;letter-spacing:1px">THE GOLDEN ODES</span>
+    </div>
+    <div style="font-size:11px;color:var(--text-dim)">Tap a poet's mark</div>
+  </div>
+  <div id="timeline-strip"></div>
+</div>
+
+<!-- Map -->
+<div id="map"></div>
+
+<!-- Floating label (shows on hover) -->
+<div id="floating-label">
+  <div style="background:rgba(9,6,3,0.9);border:1px solid rgba(212,168,83,0.4);padding:6px 12px;border-radius:6px;font-size:13px;color:var(--gold)"></div>
+</div>
+
+<!-- Poet dots (always visible above panel) -->
+<div id="poet-dots" style="position:fixed;bottom:0;left:0;right:0;z-index:190;padding:10px 0;background:linear-gradient(to top,rgba(9,6,3,1),transparent);pointer-events:none">
+  <!-- filled by JS -->
+</div>
+
+<!-- Panel -->
+<div id="panel">
+  <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 16px 0;flex-shrink:0">
+    <button class="nav-btn" id="prev-btn" onclick="navigatePoet(-1)" ontouchend="event.preventDefault();navigatePoet(-1)">◀</button>
+    <div id="poet-dots-panel" style="display:flex;gap:6px;align-items:center"></div>
+    <button id="close-panel" onclick="closePanel()" ontouchend="event.preventDefault();closePanel()">✕</button>
+  </div>
+  <div id="panel-inner">
+    <!-- Poet header -->
+    <div style="padding-top:10px">
+      <div style="display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:6px">
+        <div>
+          <h2 id="poet-name-en" style="font-size:22px;color:var(--gold);font-weight:300"></h2>
+          <div id="poet-name-ar" class="arabic" style="font-size:18px;color:var(--text-dim)"></div>
+        </div>
+        <div style="text-align:right">
+          <div id="poet-tribe" style="font-size:12px;color:var(--text-dim)"></div>
+          <div id="poet-died" style="font-size:11px;color:#5a4a30"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Verse display -->
+    <div id="verse-display">
+      <div id="verse-ar" class="arabic" style="font-size:clamp(18px,4.5vw,24px);color:var(--gold-bright);margin-bottom:8px;letter-spacing:0.02em"></div>
+      <div id="verse-translit" style="font-size:14px;color:var(--text-dim);font-style:italic;margin-bottom:4px"></div>
+      <div id="verse-en" style="font-size:14px;color:var(--text)"></div>
+    </div>
+
+    <!-- Meter -->
+    <div style="margin-bottom:12px">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
+        <div>
+          <span id="meter-name-ar" class="arabic" style="font-size:14px;color:var(--gold-dim)"></span>
+          <span id="meter-name-en" style="font-size:12px;color:var(--text-dim);margin-left:8px"></span>
+        </div>
+        <button id="recite-btn" onclick="reciteMeter()" ontouchend="event.preventDefault();reciteMeter()">♩ Recite</button>
+      </div>
+      <div id="beats-container" class="beats-container"></div>
+    </div>
+
+    <!-- Bio -->
+    <p id="poet-bio" style="font-size:14px;color:var(--text-dim);line-height:1.7;margin-bottom:12px"></p>
+
+    <!-- Themes -->
+    <div id="themes-container" style="margin-bottom:12px"></div>
+
+    <!-- Full verse teaser -->
+    <div id="full-verse-teaser" style="border-top:1px solid rgba(212,168,83,0.1);padding-top:10px">
+      <div style="font-size:12px;color:var(--text-dim);margin-bottom:8px;letter-spacing:1px;text-transform:uppercase">More from the ode</div>
+      <div id="full-verse-lines" class="arabic" style="font-size:15px;color:var(--text);line-height:2;opacity:0.8"></div>
+    </div>
+
+    <!-- Nav -->
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-top:16px">
+      <button class="nav-btn" onclick="navigatePoet(-1)" ontouchend="event.preventDefault();navigatePoet(-1)">◀ Prev</button>
+      <span id="poet-counter" style="font-size:12px;color:var(--text-dim)"></span>
+      <button class="nav-btn" onclick="navigatePoet(1)" ontouchend="event.preventDefault();navigatePoet(1)">Next ▶</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ============================================================
+// DATA — The Seven Muʿallaqāt
+// ============================================================
+const POETS = [
+  {
+    id: "imrulqays",
+    name_en: "Imruʾ al-Qays",
+    name_ar: "امرؤ القيس",
+    died: "c. 545 CE",
+    tribe: "Banū Kinda · Najd / Yemen",
+    coords: [22.5, 44.2],
+    emoji: "👑",
+    meter_ar: "الطَّوِيل",
+    meter_en: "Al-Ṭawīl · The Long",
+    // Ṭawīl: fa'ūlun mafā'īlun (×4 per hemistich) ~ short–long–long · short–long–long–long
+    meter_beats: ["S","L","L","S","L","L","L","S","L","L","S","L","L","L"],
+    verse_ar: "قِفَا نَبْكِ مِن ذِكْرَى حَبِيبٍ وَمَنزِلِ",
+    verse_translit: "Qifā nabki min dhikrā ḥabībin wa-manzili",
+    verse_en: "Stop, let us weep at the memory of a beloved and her dwelling",
+    bio: "Called 'the Wandering King' — son of the last king of Kinda, he composed in exile after his father was murdered. His ode opens with the most famous line in Arabic poetry. He died in Anatolia seeking Byzantine military aid.",
+    themes: ["Love & Memory", "Desert", "Exile", "Nostalgia"],
+    color: "#d4a853",
+    extra_lines: [
+      "سِقْطُ اللِّوَى بَيْنَ الدَّخُول فَحَوْمَلِ",
+      "فَتُوضِحَ فَالمِقْرَاةِ لَمْ يَعْفُ رَسْمُهَا",
+      "لِمَا نَسَجَتْهَا مِنْ جَنُوبٍ وَشَمْأَلِ"
+    ]
+  },
+  {
+    id: "tarafa",
+    name_en: "Ṭarafa ibn al-ʿAbd",
+    name_ar: "طَرَفَة بن العَبْد",
+    died: "c. 569 CE (aged ~26)",
+    tribe: "Banū Bakr · Eastern Arabia",
+    coords: [26.2, 49.6],
+    emoji: "⚰️",
+    meter_ar: "الطَّوِيل",
+    meter_en: "Al-Ṭawīl · The Long",
+    meter_beats: ["S","L","L","S","L","L","L","S","L","L","S","L","L","L"],
+    verse_ar: "لِخَوْلَةَ أَطْلَالٌ بِبُرْقَةِ ثَهْمَدِ",
+    verse_translit: "Li-Khawlata aṭlālun bi-burqati Thahmadi",
+    verse_en: "The ruins of Khawla's dwelling lie at Burqa Thahmad",
+    bio: "The youngest and most tragic — executed at ~26 by the king of al-Ḥīra for satirical verses. His ode celebrates life, wine, his beloved she-camel, and carpe diem with the urgency of a man who knew his time was short.",
+    themes: ["Carpe Diem", "She-Camel", "Wine", "Death"],
+    color: "#c84b31",
+    extra_lines: [
+      "تَلُوحُ كَبَاقِي الوَشْمِ في ظَاهِرِ اليَدِ",
+      "وُقُوفاً بِهَا صَحْبِي عَلَيَّ مَطِيَّهُمْ",
+      "يَقُولُونَ لَا تَهْلِك أَسًى وَتَجَمَّلِ"
+    ]
+  },
+  {
+    id: "zuhayr",
+    name_en: "Zuhayr ibn Abī Sulmā",
+    name_ar: "زُهَيْر بن أَبِي سُلمَى",
+    died: "c. 609 CE",
+    tribe: "Banū Ghaṭafān · Najd",
+    coords: [27.4, 41.8],
+    emoji: "🕊️",
+    meter_ar: "الطَّوِيل",
+    meter_en: "Al-Ṭawīl · The Long",
+    meter_beats: ["S","L","L","S","L","L","L","S","L","L","S","L","L","L"],
+    verse_ar: "أَمِنْ أُمِّ أَوْفَى دِمْنَةٌ لَمْ تَكَلَّمِ",
+    verse_translit: "Amin ummi Awfā dimnatun lam takallami",
+    verse_en: "Is this a ruined camp of Umm Awfā, silent and unspeaking?",
+    bio: "The elder statesman of the seven — wise, measured, moralistic. His ode celebrates two chieftains who ended the 40-year War of Basūs. He condemns war's futility: 'War is nothing but what you have already tasted of it.'",
+    themes: ["Peace", "Wisdom", "Tribal Honor", "Morality"],
+    color: "#4a8a60",
+    extra_lines: [
+      "بِحَوْمَانَةِ الدَّرَّاجِ فَالمُتَثَلَّمِ",
+      "وَدَارٌ لَهَا بِالرَّقْمَتَيْنِ كَأَنَّهَا",
+      "مَرَاجِعُ وَشْمٍ في نَوَاشِرِ مِعْصَمِ"
+    ]
+  },
+  {
+    id: "labid",
+    name_en: "Labīd ibn Rabīʿa",
+    name_ar: "لَبِيد بن رَبِيعَة",
+    died: "c. 661 CE (aged ~100)",
+    tribe: "Banū ʿĀmir · Central Arabia",
+    coords: [25.1, 46.8],
+    emoji: "🌙",
+    meter_ar: "الكَامِل",
+    meter_en: "Al-Kāmil · The Complete",
+    // Kāmil: mutafāʿilun (×6 per line) ~ short–short–long–short–long
+    meter_beats: ["S","S","L","S","L","S","S","L","S","L","S","S","L","S","L"],
+    verse_ar: "عَفَتِ الدِّيَارُ مَحَلُّهَا فَمُقَامُهَا",
+    verse_translit: "ʿAfati al-diyāru maḥalluhā fa-muqāmuhā",
+    verse_en: "The dwellings have been effaced — their encampments and their sojourning places",
+    bio: "The oldest of the seven — he converted to Islam and reportedly stopped composing poetry, saying the Quran was sufficient. He lived to nearly 100. His ode is a vast meditation on impermanence, loss, and the passage of time.",
+    themes: ["Impermanence", "Time", "Memory", "Acceptance"],
+    color: "#5a7ab5",
+    extra_lines: [
+      "بِمِنًى تَأَبَّدَ غَوْلُهَا فَرِجَامُهَا",
+      "وَالنَّازِلُونَ كَأَنَّ أَبْنِيَتَهُمُ",
+      "بِالجِزْعِ غَيَّرَهَا البِلَى فَهَشَامُهَا"
+    ]
+  },
+  {
+    id: "amribnkulthum",
+    name_en: "ʿAmr ibn Kulthūm",
+    name_ar: "عَمْرو بن كُلثُوم",
+    died: "c. 600 CE",
+    tribe: "Banū Taghlib · Upper Euphrates",
+    coords: [35.5, 40.2],
+    emoji: "⚔️",
+    meter_ar: "الوَافِر",
+    meter_en: "Al-Wāfir · The Exuberant",
+    // Wāfir: mufāʿalatun ~ short–long–long–short–short–long
+    meter_beats: ["S","L","L","S","S","L","S","L","L","S","S","L"],
+    verse_ar: "أَلَا هُبِّي بِصَحْنِكِ فَاصْبَحِينَا",
+    verse_translit: "Alā hubbī biṣaḥniki fa-aṣbiḥīnā",
+    verse_en: "Wake up! Pour for us from your bowl — let us drink till morning!",
+    bio: "Chief of the Taghlibites, his ode is the most war-like — a boast of his tribe's invincibility. He reportedly killed the king of al-Ḥīra in a moment of rage when the king insulted his mother. 1000 lines — the longest Muʿallaqa.",
+    themes: ["Tribal Pride", "War", "Boast", "Wine"],
+    color: "#a04020",
+    extra_lines: [
+      "وَلَا تُبْقِي خُمُورَ الأَنْدَرِينَا",
+      "مُشَعْشَعَةً كَأَنَّ الحُصَّ فِيهَا",
+      "إِذَا مَا المَاءُ خَالَطَهَا سَخِينَا"
+    ]
+  },
+  {
+    id: "antara",
+    name_en: "ʿAntara ibn Shaddād",
+    name_ar: "عَنْتَرَة بن شَدَّاد",
+    died: "c. 608 CE",
+    tribe: "Banū ʿAbs · Najd",
+    coords: [26.8, 43.5],
+    emoji: "🦅",
+    meter_ar: "الكَامِل",
+    meter_en: "Al-Kāmil · The Complete",
+    meter_beats: ["S","S","L","S","L","S","S","L","S","L","S","S","L","S","L"],
+    verse_ar: "هَلْ غَادَرَ الشُّعَرَاءُ مِنْ مُتَرَدَّمِ",
+    verse_translit: "Hal ghādara al-shuʿarāʾu min mutaraddami",
+    verse_en: "Have the poets left a single theme untouched?",
+    bio: "Born enslaved — his mother was an Abyssinian slave, his father an Arab chieftain. He won his freedom through valor in battle, becoming the greatest warrior-poet of Arabia. His impossible love for his cousin ʿAbla drives the entire ode.",
+    themes: ["Love & War", "Honor", "Identity", "Freedom"],
+    color: "#7a5090",
+    extra_lines: [
+      "أَمْ هَلْ عَرَفْتَ الدَّارَ بَعْدَ تَوَهُّمِ",
+      "يَا دَارَ عَبْلَةَ بِالجَوَاءِ تَكَلَّمِي",
+      "وَعَمِي صَبَاحاً دَارَ عَبْلَةَ وَاسْلَمِي"
+    ]
+  },
+  {
+    id: "harith",
+    name_en: "Al-Ḥārith ibn Ḥilliza",
+    name_ar: "الحَارِث بن حِلِّزَة",
+    died: "c. 580 CE",
+    tribe: "Banū Bakr · Northern Arabia",
+    coords: [30.1, 44.0],
+    emoji: "📜",
+    meter_ar: "الخَفِيف",
+    meter_en: "Al-Khafīf · The Light",
+    // Khafīf: fāʿilātun mustafʿilun fāʿilātun ~ long–short–long–long ...
+    meter_beats: ["L","S","L","L","L","L","S","L","L","S","L","L","S","L","L"],
+    verse_ar: "آذَنَتْنَا بِبَيْنِهَا أَسْمَاءُ",
+    verse_translit: "Ādhanatna bibaynihā Asmāʾu",
+    verse_en: "Asmāʾ has announced her departure from us",
+    bio: "Said to have been afflicted with vitiligo (leprosy of the time) — he composed this ode before the king of al-Ḥīra while barely able to move. His defense of his tribe Bakr versus Taghlibite claims is the core of the poem.",
+    themes: ["Tribal Justice", "Departure", "Argument", "Dignity"],
+    color: "#708030",
+    extra_lines: [
+      "رُبَّ ثَاوٍ يَمَلُّهُ الإِقَامَة",
+      "آذَنَتْنَا بِبَيْنِهَا ثُمَّ وَلَّتْ",
+      "لَيْتَ شِعْرِي مَتَى يَكُونُ اللِّقَاءُ"
+    ]
+  }
+];
+
+// Timeline events
+const TIMELINE = [
+  { year: "~500", label: "Arabia of tribes — no central power" },
+  { year: "525", label: "Imruʾ al-Qays born, Kinda dynasty" },
+  { year: "~529", label: "War of Basūs ends (40-year conflict)" },
+  { year: "~545", label: "Imruʾ al-Qays dies in Anatolia" },
+  { year: "~560", label: "ʿAntara earns freedom in battle" },
+  { year: "~569", label: "Ṭarafa executed aged ~26" },
+  { year: "~580", label: "Al-Ḥārith defends Bakr before King" },
+  { year: "~600", label: "ʿAmr kills the king of al-Ḥīra" },
+  { year: "610", label: "Muhammad receives first revelation" },
+  { year: "622", label: "Hijra — the Islamic era begins" },
+  { year: "632", label: "Death of the Prophet" },
+  { year: "661", label: "Labīd dies (last of the seven)" },
+  { year: "~800", label: "Odes compiled & written down by Ḥammād" }
+];
+
+// ============================================================
+// GLOBALS
+// ============================================================
+let map, selectedIdx = -1, audioCtx = null, isReciting = false;
+let markers = [];
+
+// ============================================================
+// SAND PARTICLE CANVAS
+// ============================================================
+(function initSand() {
+  const c = document.getElementById('sandcanvas');
+  const ctx = c.getContext('2d');
+  let W, H, particles = [];
+  
+  function resize() {
+    W = c.width = window.innerWidth;
+    H = c.height = window.innerHeight;
+  }
+  resize();
+  window.addEventListener('resize', resize);
+  
+  for (let i = 0; i < 60; i++) {
+    particles.push({
+      x: Math.random() * 1500, y: Math.random() * 900,
+      r: Math.random() * 1.5 + 0.3,
+      vx: (Math.random() - 0.5) * 0.2,
+      vy: Math.random() * 0.1 + 0.05,
+      alpha: Math.random() * 0.4 + 0.1
+    });
+  }
+  
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+    particles.forEach(p => {
+      ctx.beginPath();
+      ctx.arc(p.x % W, p.y % H, p.r, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(212,168,83,${p.alpha})`;
+      ctx.fill();
+      p.x += p.vx; p.y += p.vy;
+      if (p.y > H) p.y = 0;
+      if (p.x < 0) p.x = W;
+      if (p.x > W) p.x = 0;
+    });
+    requestAnimationFrame(draw);
+  }
+  draw();
+})();
+
+// ============================================================
+// TIMELINE
+// ============================================================
+function buildTimeline() {
+  const strip = document.getElementById('timeline-strip');
+  TIMELINE.forEach(ev => {
+    const d = document.createElement('div');
+    d.className = 't-event';
+    d.innerHTML = `<span class="year">${ev.year}</span>${ev.label}`;
+    strip.appendChild(d);
+  });
+}
+
+// ============================================================
+// MAP
+// ============================================================
+function initMap() {
+  map = L.map('map', {
+    center: [26, 44],
+    zoom: window.innerWidth < 600 ? 4 : 5,
+    zoomControl: true,
+    attributionControl: false
+  });
+
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+    subdomains: 'abcd',
+    maxZoom: 10
+  }).addTo(map);
+
+  // Add subtle attribution
+  L.control.attribution({ prefix: false }).addTo(map);
+
+  // Add markers
+  POETS.forEach((poet, idx) => {
+    const iconEl = document.createElement('div');
+    iconEl.className = 'poet-marker';
+    iconEl.innerHTML = `<div class="marker-inner" id="marker-${idx}" style="border-color:${poet.color};box-shadow:0 0 12px ${poet.color}44">${poet.emoji}</div>`;
+    
+    const icon = L.divIcon({
+      html: iconEl,
+      className: '',
+      iconSize: [36, 36],
+      iconAnchor: [18, 18]
+    });
+    
+    const m = L.marker(poet.coords, { icon }).addTo(map);
+    m.on('click', () => selectPoet(idx));
+    m.on('touchend', (e) => { e.originalEvent.preventDefault(); selectPoet(idx); });
+    markers.push(m);
+  });
+
+  // Poet dots
+  buildDots();
+}
+
+// ============================================================
+// DOTS
+// ============================================================
+function buildDots() {
+  const container = document.getElementById('poet-dots');
+  container.innerHTML = '';
+  const inner = document.createElement('div');
+  inner.style.cssText = 'display:flex;gap:8px;justify-content:center;pointer-events:all';
+  POETS.forEach((p, i) => {
+    const dot = document.createElement('button');
+    dot.className = 'poet-dot';
+    dot.id = `dot-${i}`;
+    dot.title = p.name_en;
+    dot.style.background = selectedIdx === i ? p.color : '';
+    dot.onclick = () => selectPoet(i);
+    dot.ontouchend = (e) => { e.preventDefault(); selectPoet(i); };
+    inner.appendChild(dot);
+  });
+  container.appendChild(inner);
+  
+  // Also panel dots
+  const panelDots = document.getElementById('poet-dots-panel');
+  panelDots.innerHTML = '';
+  POETS.forEach((p, i) => {
+    const dot = document.createElement('div');
+    dot.style.cssText = `width:8px;height:8px;border-radius:50%;background:${i===selectedIdx?p.color:'var(--gold-dim)'};transition:all 0.2s;cursor:pointer`;
+    dot.onclick = () => selectPoet(i);
+    panelDots.appendChild(dot);
+  });
+}
+
+// ============================================================
+// AUDIO
+// ============================================================
+function initAudio() {
+  if (!audioCtx) {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  }
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+}
+
+function playClick(freq, duration, vol = 0.3) {
+  if (!audioCtx) return;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  const filter = audioCtx.createBiquadFilter();
+  filter.type = 'bandpass';
+  filter.frequency.value = freq;
+  filter.Q.value = 8;
+  osc.connect(filter);
+  filter.connect(gain);
+  gain.connect(audioCtx.destination);
+  osc.frequency.value = freq;
+  osc.type = 'triangle';
+  gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+  osc.start(audioCtx.currentTime);
+  osc.stop(audioCtx.currentTime + duration + 0.05);
+}
+
+async function reciteMeter() {
+  if (selectedIdx < 0) return;
+  initAudio();
+  
+  const btn = document.getElementById('recite-btn');
+  if (isReciting) {
+    isReciting = false;
+    btn.textContent = '♩ Recite';
+    btn.classList.remove('playing');
+    return;
+  }
+  
+  isReciting = true;
+  btn.textContent = '■ Stop';
+  btn.classList.add('playing');
+  
+  const poet = POETS[selectedIdx];
+  const beats = document.querySelectorAll('#beats-container .beat');
+  const pattern = poet.meter_beats;
+  
+  for (let rep = 0; rep < 2 && isReciting; rep++) {
+    for (let i = 0; i < pattern.length && isReciting; i++) {
+      const isLong = pattern[i] === 'L';
+      const dur = isLong ? 280 : 140;
+      const freq = isLong ? 320 : 480;
+      
+      beats[i]?.classList.add('active');
+      playClick(freq, isLong ? 0.25 : 0.12, isLong ? 0.35 : 0.2);
+      
+      await new Promise(r => setTimeout(r, dur));
+      beats[i]?.classList.remove('active');
+      await new Promise(r => setTimeout(r, 60));
+    }
+    if (rep === 0 && isReciting) await new Promise(r => setTimeout(r, 200));
+  }
+  
+  isReciting = false;
+  btn.textContent = '♩ Recite';
+  btn.classList.remove('playing');
+}
+
+// ============================================================
+// VERSE ANIMATION
+// ============================================================
+async function animateVerse(text, element) {
+  element.innerHTML = '';
+  const chars = [...text]; // Unicode-safe
+  const spans = chars.map(ch => {
+    const span = document.createElement('span');
+    span.textContent = ch;
+    span.className = 'verse-letter';
+    element.appendChild(span);
+    return span;
+  });
+  
+  // Animate from right (Arabic RTL) — just opacity fade in sequence
+  for (let i = 0; i < spans.length; i++) {
+    spans[i].style.opacity = '1';
+    await new Promise(r => setTimeout(r, 30));
+  }
+}
+
+// ============================================================
+// SELECT POET
+// ============================================================
+function selectPoet(idx) {
+  selectedIdx = idx;
+  const poet = POETS[idx];
+  isReciting = false;
+  
+  initAudio();
+  
+  // Update marker highlights
+  POETS.forEach((p, i) => {
+    const el = document.getElementById(`marker-${i}`);
+    if (el) {
+      el.style.borderColor = i === idx ? p.color : '';
+      el.style.boxShadow = i === idx 
+        ? `0 0 20px ${p.color}88, 0 0 40px ${p.color}44`
+        : `0 0 12px ${p.color}44`;
+      el.style.transform = i === idx ? 'scale(1.3)' : '';
+    }
+  });
+  
+  // Fly to poet
+  map.flyTo(poet.coords, 6, { duration: 1.2 });
+  
+  // Update panel content
+  document.getElementById('poet-name-en').textContent = poet.name_en;
+  document.getElementById('poet-name-en').style.color = poet.color;
+  document.getElementById('poet-name-ar').textContent = poet.name_ar;
+  document.getElementById('poet-tribe').textContent = poet.tribe;
+  document.getElementById('poet-died').textContent = 'fl. ' + poet.died;
+  
+  // Animate verse
+  const verseEl = document.getElementById('verse-ar');
+  animateVerse(poet.verse_ar, verseEl);
+  document.getElementById('verse-translit').textContent = poet.verse_translit;
+  document.getElementById('verse-en').textContent = '"' + poet.verse_en + '"';
+  
+  // Meter
+  document.getElementById('meter-name-ar').textContent = poet.meter_ar;
+  document.getElementById('meter-name-en').textContent = poet.meter_en;
+  
+  const beatsCont = document.getElementById('beats-container');
+  beatsCont.innerHTML = '';
+  poet.meter_beats.forEach(b => {
+    const beat = document.createElement('div');
+    beat.className = `beat ${b === 'L' ? 'long' : 'short'}`;
+    beat.style.background = b === 'L' ? poet.color + '55' : '';
+    beatsCont.appendChild(beat);
+  });
+  // Add separator + repeat
+  const sep = document.createElement('div');
+  sep.style.cssText = 'width:1px;height:16px;background:var(--gold-dim);margin:0 6px;align-self:center';
+  beatsCont.appendChild(sep);
+  poet.meter_beats.forEach(b => {
+    const beat = document.createElement('div');
+    beat.className = `beat ${b === 'L' ? 'long' : 'short'}`;
+    beat.style.background = b === 'L' ? poet.color + '55' : '';
+    beatsCont.appendChild(beat);
+  });
+  
+  document.getElementById('recite-btn').textContent = '♩ Recite';
+  document.getElementById('recite-btn').classList.remove('playing');
+  
+  // Bio
+  document.getElementById('poet-bio').textContent = poet.bio;
+  
+  // Themes
+  const themesCont = document.getElementById('themes-container');
+  themesCont.innerHTML = poet.themes.map(t => `<span class="theme-chip">${t}</span>`).join('');
+  
+  // Extra lines
+  const linesEl = document.getElementById('full-verse-lines');
+  linesEl.innerHTML = poet.extra_lines.map(l => `<div style="margin-bottom:4px">${l}</div>`).join('');
+  
+  // Counter
+  document.getElementById('poet-counter').textContent = `${idx + 1} of ${POETS.length}`;
+  
+  // Dots
+  buildDots();
+  document.querySelectorAll('.poet-dot').forEach((d, i) => {
+    d.style.background = i === idx ? POETS[i].color : '';
+    d.style.transform = i === idx ? 'scale(1.4)' : '';
+  });
+  
+  // Open panel
+  document.getElementById('panel').classList.add('open');
+  document.getElementById('poet-dots').style.bottom = '0'; // hide under panel
+  document.getElementById('poet-dots').style.opacity = '0';
+  
+  // Play a gentle tone for the poet
+  const freqs = [220, 196, 247, 262, 233, 208, 185];
+  playClick(freqs[idx], 0.8, 0.15);
+}
+
+function closePanel() {
+  isReciting = false;
+  document.getElementById('panel').classList.remove('open');
+  document.getElementById('poet-dots').style.opacity = '1';
+  
+  // Reset markers
+  POETS.forEach((p, i) => {
+    const el = document.getElementById(`marker-${i}`);
+    if (el) {
+      el.style.transform = '';
+      el.style.boxShadow = `0 0 12px ${p.color}44`;
+    }
+  });
+  selectedIdx = -1;
+}
+
+function navigatePoet(dir) {
+  let next = selectedIdx + dir;
+  if (next < 0) next = POETS.length - 1;
+  if (next >= POETS.length) next = 0;
+  selectPoet(next);
+}
+
+// ============================================================
+// INTRO
+// ============================================================
+function dismissIntro() {
+  const intro = document.getElementById('intro');
+  intro.classList.add('fade-out');
+  setTimeout(() => { intro.style.display = 'none'; }, 800);
+  initAudio();
+  // Play a warm chord
+  setTimeout(() => {
+    if (audioCtx) {
+      [220, 277, 330, 415].forEach((f, i) => {
+        setTimeout(() => playClick(f, 1.5, 0.1), i * 80);
+      });
+    }
+  }, 300);
+}
+
+// ============================================================
+// KEYBOARD NAV
+// ============================================================
+document.addEventListener('keydown', e => {
+  if (e.key === 'ArrowRight') navigatePoet(1);
+  if (e.key === 'ArrowLeft') navigatePoet(-1);
+  if (e.key === 'Escape') closePanel();
+  if (e.key === ' ' && selectedIdx >= 0) { e.preventDefault(); reciteMeter(); }
+});
+
+// ============================================================
+// INIT
+// ============================================================
+buildTimeline();
+initMap();
+
+// Add gold gradient overlay on map
+setTimeout(() => {
+  const mapEl = document.getElementById('map');
+  const overlay = document.createElement('div');
+  overlay.style.cssText = 'position:absolute;inset:0;background:linear-gradient(to bottom,rgba(9,6,3,0.4) 0%,transparent 20%,transparent 80%,rgba(9,6,3,0.6) 100%);pointer-events:none;z-index:2';
+  mapEl.style.position = 'relative';
+  mapEl.appendChild(overlay);
+}, 500);
+</script>
+
+<style>
+@keyframes pulse {
+  0%, 100% { opacity: 0.4; }
+  50% { opacity: 1; }
+}
+</style>
+
+</body>
+</html>
